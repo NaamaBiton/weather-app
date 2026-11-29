@@ -25,9 +25,10 @@ AWS Price List files on 2026-11-29. A month = 730 hours.
 | ECR | 2 repos, < 1 GB of images | $0.10 / GB-month | ~$0.10 |
 | S3 | Terraform state, a few KB | | ~$0.01 |
 | CloudFront | < 1 TB and < 10M requests | **always free** tier | $0.00 |
+| AWS WAF | 1 web ACL + 5 rules (rate limit + 4 managed groups) | $5 + $1 / rule + $0.60 / M requests | ~$10.00 |
 | Data transfer out | served via CloudFront | included above | $0.00 |
-| **Total, running 24/7** | | | **≈ $89 / month** |
-| **Per day** | | | **≈ $2.95** |
+| **Total, running 24/7** | | | **≈ $99 / month** |
+| **Per day** | | | **≈ $3.25** |
 
 ### Keeping it inside the $100 credits
 The EC2 node is about 75% of the bill, so the most effective saving is **not running it when nobody
@@ -48,8 +49,8 @@ IP), so CloudFront keeps working after a restart.
 
 | Usage pattern | Approx. cost |
 |---|---:|
-| Running 24/7 | ~$89 / month |
-| Running only during the assignment and the interview (~10 days) | ~$30 |
+| Running 24/7 | ~$99 / month |
+| Running only during the assignment and the interview (~10 days) | ~$33 |
 | `terraform destroy` after the interview | $0 from then on |
 
 ---
@@ -59,8 +60,7 @@ IP), so CloudFront keeps working after a restart.
 | Decision | Saves / month | Trade-off accepted | What production would use |
 |---|---:|---|---|
 | **No NAT Gateway** | ~$34 per AZ + $0.046/GB | The node sits in a public subnet with a public IP, but **no inbound ports** except 80 from CloudFront's IP list. Nothing in the private subnets needs internet access (RDS never connects out). | Nodes in private subnets, one NAT per AZ, or **VPC endpoints** for ECR / S3 / SSM / Secrets Manager to keep AWS traffic off the internet |
-| **No ALB** | ~$23 ($17.48 hourly + ~1 LCU) | With one node there's nothing to balance. CloudFront does TLS and DDoS protection, Traefik does routing, Kubernetes probes do health checks. **Downside: no AWS WAF** (see below). | ALB across 3 AZs in front of the nodes |
-| **No WAF** | ~$10+ | A CloudFront WAF must be created in us-east-1, which this account's Free-plan SCP blocks. An ALB WAF would be allowed in eu-north-1, but needs the ALB (+$23). | AWS WAF with managed rule groups + rate limiting |
+| **No ALB** | ~$23 ($17.48 hourly + ~1 LCU) | With one node there's nothing to balance. CloudFront does TLS and DDoS protection, Traefik does routing, Kubernetes probes do health checks. The WAF is attached to CloudFront instead. | ALB across 3 AZs in front of the nodes |
 | **Single node** (k3s) instead of EKS | ~$73 (EKS control plane) + extra nodes | No high availability: if the node fails, the app is down until it's replaced. Data is safe in RDS, and the node rebuilds itself from code. | EKS (or k3s HA) across 3 AZs with autoscaling |
 | **RDS Single-AZ** | ~$14 | No automatic failover to a second AZ. | RDS Multi-AZ |
 | **1-day backups** | (Free-plan limit) | Can only restore to within the last day. | 7–35 days + cross-region snapshot copy |
@@ -77,7 +77,7 @@ IP), so CloudFront keeps working after a restart.
 | ALB + WAF | ~$35 |
 | NAT Gateway × 3 AZs (or VPC endpoints) | ~$100 |
 | RDS Multi-AZ + longer backups | ~$15+ |
-| **Total** | **roughly $425+ / month** vs **~$89** here |
+| **Total** | **roughly $425+ / month** vs **~$99** here |
 
 This project is built so each of those can be added without redesigning: the app is stateless,
 data lives in RDS, and everything is defined in Terraform.

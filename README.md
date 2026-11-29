@@ -128,6 +128,8 @@ Security is built into each layer rather than added at the end.
 - **No public API docs** (`/docs` and `/openapi.json` are disabled).
 
 ### Web / frontend
+- **AWS WAF** in front of everything (on CloudFront): per-IP rate limiting, IP reputation list, and
+  AWS managed rules for XSS, path traversal, SQL injection and known exploit payloads (e.g. Log4Shell).
 - **Strict Content-Security-Policy:** only our own scripts and styles, no inline JavaScript, no
   third-party code. API data is always written with `textContent`, never `innerHTML`, so it can't be
   run as HTML (XSS-safe by design).

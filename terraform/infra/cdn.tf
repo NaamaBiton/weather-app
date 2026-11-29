@@ -16,7 +16,8 @@ data "aws_cloudfront_response_headers_policy" "security" {
 resource "aws_cloudfront_distribution" "main" {
   enabled         = true
   comment         = var.name
-  price_class     = "PriceClass_100" # US/EU edge locations only (cheapest)
+  web_acl_id      = aws_wafv2_web_acl.main.arn # AWS WAF (waf.tf)
+  price_class     = "PriceClass_100"           # US/EU edge locations only (cheapest)
   http_version    = "http2and3"
   is_ipv6_enabled = true
 

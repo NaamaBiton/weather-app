@@ -22,3 +22,13 @@ provider "aws" {
     tags = { Project = "weather-app", ManagedBy = "terraform", Repo = var.github_repo }
   }
 }
+
+# A WAF for CloudFront must live in us-east-1 (AWS requirement). This provider is used for that
+# web ACL only; the account's region-lock SCP allows it (verified with a test create/delete).
+provider "aws" {
+  alias  = "us_east_1"
+  region = "us-east-1"
+  default_tags {
+    tags = { Project = "weather-app", ManagedBy = "terraform", Repo = var.github_repo }
+  }
+}

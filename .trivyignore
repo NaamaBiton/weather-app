@@ -6,9 +6,6 @@
 # Mitigation: Calico network policies restrict egress per pod inside the cluster.
 AWS-0104
 
-# CloudFront without WAF: a CloudFront WAF must be created in us-east-1, which this
-# account's AWS Free-plan SCP denies. Production: AWS WAF with managed rules + rate limit.
-AWS-0011
 
 # CloudFront access logs: roadmap (standard logging to S3).
 AWS-0010

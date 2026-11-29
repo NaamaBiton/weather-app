@@ -33,6 +33,7 @@ terraform/
     ecr.tf            container image repositories
     github-oidc.tf    role GitHub Actions uses to push images (no stored keys)
     cdn.tf            CloudFront (public HTTPS entry point)
+    waf.tf            AWS WAF on CloudFront (us-east-1): rate limit + managed rules
     logging.tf        VPC flow logs
     signing.tf        KMS key for cosign image signatures
     deploy.tf         SSM deploy document (runbook + manifests) + CI/node permissions
@@ -57,6 +58,7 @@ become modules.
 | **Secrets** | Secrets Manager: passwords for the `weather_api` and `weather_collector` DB users |
 | **Registry** | 2 ECR repos (`weather/backend`, `weather/frontend`): immutable tags, scan on push, keep last 20 images |
 | **Edge** | CloudFront: HTTPS with the default `*.cloudfront.net` certificate, security headers, GET/HEAD only, caching off |
+| **WAF** | AWS WAF on CloudFront: per-IP rate limit (429), IP reputation list, Common rule set (XSS, path traversal, bad bots), known bad inputs (Log4Shell), SQL injection. Tested in count mode against the real app (no false positives) before blocking |
 | **CI access** | GitHub OIDC provider + a role only the `main` branch of `NaamaBiton/weather-app` can assume, which can only push images |
 | **Encryption** | 1 customer-managed KMS key (yearly rotation) for RDS, Secrets Manager, EBS, ECR, logs |
 | **Image signing** | 1 asymmetric KMS key (ECDSA P-256) for cosign; CI may only `kms:Sign` with it, the private key can't be exported |
@@ -131,8 +133,8 @@ edit. Full cost breakdown: [docs/costs.md](../docs/costs.md).
 
 ### Scan findings we accept
 This code is scanned with [Trivy](https://trivy.dev) (`trivy config`). Findings that are known and
-accepted are listed in [`.trivyignore`](../.trivyignore), each with its reason (for example "no WAF:
-the Free-plan SCP blocks us-east-1"). Everything else was fixed; the scan currently passes.
+accepted are listed in [`.trivyignore`](../.trivyignore), each with its reason (for example "RDS
+backups only 1 day: Free-plan limit"). Everything else was fixed; the scan currently passes.
 
 Run it yourself:
 ```bash
@@ -147,8 +149,9 @@ so any **new** finding fails the build.
 
 ## Account constraints (AWS Free plan)
 This sandbox account sits in an AWS-managed Organization whose Service Control Policy:
-- allows regional services **only in `eu-north-1`**: that's why everything is in Stockholm, and
-  why a CloudFront WAF (which must be in us-east-1) isn't possible,
+- allows regional services **only in `eu-north-1`**: that's why everything is in Stockholm. The
+  CloudFront WAF (which AWS requires in us-east-1) **is** allowed: verified with a test create/delete
+  before building it,
 - **blocks GuardDuty** and the Pricing API,
 - allows only free-tier-eligible instance types, and limits RDS backup retention.
 
