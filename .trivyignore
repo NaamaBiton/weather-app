@@ -1,0 +1,28 @@
+# Accepted security-scan findings. Every entry needs a reason; anything NOT listed here
+# fails the CI build. Review this list before going to production.
+
+# Node security group allows egress to 0.0.0.0/0 - port 443 ONLY.
+# Needed for ECR, GitHub, container registries, AWS APIs and Open-Meteo (changing IPs).
+# Mitigation: Calico network policies restrict egress per pod inside the cluster.
+AWS-0104
+
+# CloudFront without WAF: a CloudFront WAF must be created in us-east-1, which this
+# account's AWS Free-plan SCP denies. Production: AWS WAF with managed rules + rate limit.
+AWS-0011
+
+# CloudFront access logs: roadmap (standard logging to S3).
+AWS-0010
+
+# RDS backup retention = 1 day: maximum allowed on the AWS Free plan. Production: 7-35 days.
+AWS-0077
+
+# RDS deletion protection: controlled by var.protect_data (true in production).
+AWS-0177
+
+# RDS IAM authentication: not used; passwords live in Secrets Manager (KMS-encrypted)
+# and each app component has its own least-privilege DB user.
+AWS-0176
+
+# Terraform state bucket uses the AWS-managed KMS key (aws/s3) instead of a customer-managed
+# key: still encrypted at rest, TLS-only, private, and readable only by this account.
+AWS-0132

@@ -5,6 +5,18 @@ A small web app that shows the **current weather** for cities around the world a
 
 ---
 
+## Documentation
+
+| Doc | What's in it |
+|---|---|
+| [terraform/README.md](terraform/README.md) | AWS infrastructure: what's created, security decisions, how to deploy |
+| [docs/costs.md](docs/costs.md) | Monthly cost breakdown and the cost trade-offs (no NAT, no ALB, single node) |
+| [docs/architecture.excalidraw](docs/architecture.excalidraw) | Editable architecture diagram ([excalidraw.com](https://excalidraw.com)) |
+
+![Architecture](docs/architecture.png)
+
+---
+
 ## How it works
 
 ```mermaid
@@ -158,7 +170,7 @@ uv pip compile backend/requirements.in --generate-hashes --python-version 3.14 \
 - [ ] **Kubernetes (k3s + Calico):** default-deny network policies, collector as a CronJob, migrate as a
       Job, secrets via External Secrets Operator, Pod Security `restricted`
 - [ ] **GitHub Actions:** lint, secret scan (gitleaks), dependency scan (pip-audit), image and IaC scan
-      (Trivy), SBOM, image signing (cosign), deploy via GitOps (Argo CD), AWS access via OIDC (no
+      (Trivy), SBOM, image signing (cosign), deploy through one locked-down SSM command (new image tag only), AWS access via OIDC (no
       stored keys)
 - [ ] Monitoring and alerts
 

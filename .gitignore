@@ -29,3 +29,8 @@ kubeconfig*
 .vscode/
 .idea/
 .DS_Store
+
+# Terraform: never commit state/plans; DO commit .terraform.lock.hcl
+
+# saved plan files (may contain sensitive values)
+tfplan
