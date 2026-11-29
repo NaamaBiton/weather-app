@@ -1,0 +1,29 @@
+# Keeps pinned versions fresh: opens PRs for new versions of actions, base images, Python
+# packages and Terraform providers. Each PR runs the full CI (scans + smoke test) before merge.
+# cooldown: only propose versions that are at least 14 days old (same rule as our lock files).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 14 }
+
+  - package-ecosystem: docker
+    directories: [/backend, /frontend]
+    schedule: { interval: weekly }
+    cooldown: { default-days: 14 }
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 14 }
+
+  - package-ecosystem: pip
+    directory: /backend
+    schedule: { interval: weekly }
+    cooldown: { default-days: 14 }
+
+  - package-ecosystem: terraform
+    directories: [/terraform/bootstrap, /terraform/infra]
+    schedule: { interval: weekly }
+    cooldown: { default-days: 14 }

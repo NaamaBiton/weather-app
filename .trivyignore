@@ -26,3 +26,21 @@ AWS-0176
 # Terraform state bucket uses the AWS-managed KMS key (aws/s3) instead of a customer-managed
 # key: still encrypted at rest, TLS-only, private, and readable only by this account.
 AWS-0132
+
+# ---------- Container image findings ----------
+# nginx 1.30.6 in nginxinc/nginx-unprivileged:1.30-alpine-slim (fix: 1.30.7, upstream image not
+# rebuilt yet). Reachability checked: every CVE is in a feature our nginx.conf does NOT enable.
+# Time-boxed: after the expiry date the build fails again -> re-check / bump the base image.
+# Fallback if upstream stays stale: build on alpine + Alpine's patched nginx package.
+CVE-2026-113425 exp:2026-12-31
+# ^ mail proxy (no mail{} block)
+CVE-2026-121810 exp:2026-12-31
+# ^ HTTP/3 (not enabled)
+CVE-2026-123007 exp:2026-12-31
+# ^ HTTP/2 (we listen on plain HTTP/1.1; TLS + HTTP/2 end at CloudFront)
+CVE-2026-123633 exp:2026-12-31
+# ^ HTTP/2 (same)
+CVE-2026-118899 exp:2026-12-31
+# ^ TLS (nginx serves no TLS)
+CVE-2026-123634 exp:2026-12-31
+# ^ resolver directive (not used)

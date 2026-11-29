@@ -22,9 +22,10 @@ resource "aws_ecr_lifecycle_policy" "app" {
   policy = jsonencode({
     rules = [{
       rulePriority = 1
-      description  = "Keep the last 20 images"
-      selection    = { tagStatus = "any", countType = "imageCountMoreThan", countNumber = 20 }
-      action       = { type = "expire" }
+      # each release = 1 image + 1 cosign signature (stored as a sha256-<digest> tag) -> ~20 releases
+      description = "Keep the last 40 artifacts (~20 signed releases)"
+      selection   = { tagStatus = "any", countType = "imageCountMoreThan", countNumber = 40 }
+      action      = { type = "expire" }
     }]
   })
 }

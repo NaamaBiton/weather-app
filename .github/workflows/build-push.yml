@@ -1,0 +1,116 @@
+# Build & push: publishes the images to ECR, tagged with the git commit SHA.
+#
+# Starts only when the CI workflow has SUCCEEDED for a push to main, so an image is never
+# published from code that failed the scans or the smoke test. It checks out the exact commit CI
+# tested, rebuilds, scans the rebuilt images again, pushes, then signs them with cosign (KMS key).
+#
+# This is the only workflow that can reach AWS: it gets a short-lived OIDC token, which the
+# weather-github-ci role accepts only for the main branch of this repo, and that role can only
+# push to our two ECR repositories and sign with one KMS key. No AWS keys are stored in GitHub.
+
+name: Build & push
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-push # one publish at a time, never cancelled half-way
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: eu-north-1
+  AWS_ROLE_ARN: arn:aws:iam::226856157061:role/weather-github-ci
+  ECR_REGISTRY: 226856157061.dkr.ecr.eu-north-1.amazonaws.com
+  TRIVY: aquasec/trivy:0.76.2
+  SHA: ${{ github.event.workflow_run.head_sha }} # the commit CI tested
+
+jobs:
+  build-push:
+    name: Build & push to ECR
+    # only after a successful CI run triggered by a push (not a pull request)
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write # OIDC token -> short-lived AWS credentials
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+
+      - name: Build images
+        run: docker compose build
+
+      - name: Image CVEs (trivy image)
+        run: |
+          for img in weather-backend:local weather-frontend:latest; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              -v "$PWD/.trivyignore":/.trivyignore:ro "$TRIVY" image \
+              --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+              --ignorefile /.trivyignore --exit-code 1 "$img"
+          done
+
+      - name: SBOM (CycloneDX)
+        run: |
+          mkdir -p sbom
+          for img in weather-backend:local weather-frontend:latest; do
+            name="${img%%:*}"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/sbom":/out \
+              "$TRIVY" image --quiet --format cyclonedx --output "/out/$name.cdx.json" "$img"
+          done
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-${{ env.SHA }}
+          path: sbom/
+          retention-days: 90
+
+      - name: AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        with:
+          cosign-release: v3.1.4
+
+      - name: Push to ECR + sign (cosign, KMS key)
+        env:
+          # private key lives in AWS KMS; CI can only ask KMS to sign (no key material in GitHub)
+          COSIGN_KEY: awskms:///alias/weather-cosign
+        run: |
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+          publish() { # publish <local image> <ecr repo>
+            repo="weather/$2"
+            target="$ECR_REGISTRY/$repo:$SHA"
+            # Tags are immutable: a re-run for the same commit skips the push instead of failing.
+            if [ "$(aws ecr batch-get-image --repository-name "$repo" \
+                  --image-ids imageTag="$SHA" --query 'length(images)' --output text)" = "0" ]; then
+              docker tag "$1" "$target"
+              docker push "$target"
+            else
+              echo "$target already exists, skipping push"
+            fi
+            # Sign the DIGEST (content fingerprint), not the tag: a tag could point elsewhere later.
+            digest=$(aws ecr batch-get-image --repository-name "$repo" --image-ids imageTag="$SHA" \
+              --query 'images[0].imageId.imageDigest' --output text)
+            ref="$ECR_REGISTRY/$repo@$digest"
+            # Private repo: no public transparency log (signing config without Rekor/TSA).
+            if ! cosign verify --key "$COSIGN_KEY" --insecure-ignore-tlog=true "$ref" >/dev/null 2>&1; then
+              cosign sign --yes --key "$COSIGN_KEY" --signing-config .github/cosign-signing-config.json "$ref"
+            fi
+            cosign verify --key "$COSIGN_KEY" --insecure-ignore-tlog=true "$ref" >/dev/null
+            echo "- \`$target\` → \`$digest\` ✅ signed" >> "$GITHUB_STEP_SUMMARY"
+          }
+          echo "### Published images" >> "$GITHUB_STEP_SUMMARY"
+          publish weather-backend:local backend
+          publish weather-frontend:latest frontend

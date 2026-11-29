@@ -10,8 +10,9 @@ resource "aws_db_parameter_group" "main" {
   family = "postgres17"
 
   parameter {
-    name  = "rds.force_ssl" # reject any unencrypted connection
-    value = "1"
+    name         = "rds.force_ssl" # reject any unencrypted connection
+    value        = "1"
+    apply_method = "pending-reboot" # how RDS applies this parameter (avoids a permanent diff)
   }
 }
 

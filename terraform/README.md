@@ -5,8 +5,9 @@ Everything the app runs on in AWS is defined here. Nothing is created by hand in
 > **Status**
 > - ✅ Terraform code written, `terraform validate` passes, `trivy config` scan clean (run manually)
 > - ✅ Applied (2026-11-29): 42 resources; node bootstrapped (k3s v1.34 Ready, Calico healthy, ~1.5 GB of 3.8 GB RAM used)
-> - ⏳ Planned next: Kubernetes manifests (network policies, External Secrets), then the GitHub
->   Actions pipeline (which will run the scans automatically and deploy)
+> - ✅ CI written: [`ci.yml`](../.github/workflows/ci.yml) scans this code on every push / PR (no AWS access);
+>   [`build-push.yml`](../.github/workflows/build-push.yml) pushes images to ECR only after CI succeeds on `main`
+> - ⏳ Planned next: Kubernetes manifests (network policies, External Secrets) and the CI deploy step
 
 ![Architecture](../docs/architecture.png)
 
@@ -33,6 +34,7 @@ terraform/
     github-oidc.tf    role GitHub Actions uses to push images (no stored keys)
     cdn.tf            CloudFront (public HTTPS entry point)
     logging.tf        VPC flow logs
+    signing.tf        KMS key for cosign image signatures
     outputs.tf        URLs, IDs and ready-to-use commands
 scripts/
   bootstrap-k3s.sh  runs on the node's first boot: installs k3s + Calico
@@ -56,6 +58,7 @@ become modules.
 | **Edge** | CloudFront: HTTPS with the default `*.cloudfront.net` certificate, security headers, GET/HEAD only, caching off |
 | **CI access** | GitHub OIDC provider + a role only the `main` branch of `NaamaBiton/weather-app` can assume, which can only push images |
 | **Encryption** | 1 customer-managed KMS key (yearly rotation) for RDS, Secrets Manager, EBS, ECR, logs |
+| **Image signing** | 1 asymmetric KMS key (ECDSA P-256) for cosign; CI may only `kms:Sign` with it, the private key can't be exported |
 | **Logging** | VPC flow logs → CloudWatch Logs (30 days, encrypted) |
 
 ---
@@ -136,8 +139,8 @@ docker run --rm -v "$PWD":/src:ro -w /src aquasec/trivy:0.76.2 \
   config --severity MEDIUM,HIGH,CRITICAL --ignorefile .trivyignore --exit-code 1 .
 ```
 
-*Planned:* the GitHub Actions pipeline will run this same command on every pull request, so any
-**new** finding fails the build.
+The CI pipeline (`iac-scan` job) runs this same command on every pull request and push to `main`,
+so any **new** finding fails the build.
 
 ---
 
