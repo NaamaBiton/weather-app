@@ -1,0 +1,45 @@
+:root {
+  --bg: #f4f6f8; --card: #fff; --text: #1d232a; --muted: #66707a;
+  --accent: #2563eb; --border: #e3e7eb;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #11161c; --card: #1a2129; --text: #e6eaee; --muted: #94a0ab; --accent: #60a5fa; --border: #2a333d; }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto; max-width: 1000px; padding: 1.5rem 1rem;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--bg); color: var(--text);
+}
+h1 { margin: 0 0 .25rem; }
+.muted { color: var(--muted); font-size: .9rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 1rem; margin-top: 1rem; }
+.card {
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 1rem; text-align: left; font: inherit; color: inherit; cursor: pointer;
+}
+.card:hover, .card:focus-visible { border-color: var(--accent); outline: none; }
+.card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+.card .name { font-weight: 600; }
+.card .icon { font-size: 2rem; float: right; }
+.card .temp { font-size: 2.2rem; font-weight: 700; margin: .4rem 0 .2rem; }
+.card .details { font-size: .85rem; color: var(--muted); line-height: 1.5; }
+#history { margin-top: 2rem; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1rem; }
+.history-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; }
+.history-head h2 { margin: 0; font-size: 1.2rem; }
+.ranges button {
+  font: inherit; padding: .3rem .8rem; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border); background: transparent; color: var(--text);
+}
+.ranges button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chart { width: 100%; overflow-x: auto; margin-top: 1rem; }
+.chart svg { width: 100%; min-width: 320px; height: auto; display: block; }
+.chart .line { fill: none; stroke: var(--accent); stroke-width: 2; }
+.chart .area { fill: var(--accent); opacity: .12; }
+.chart .dot { fill: var(--accent); stroke: var(--card); stroke-width: 1; }
+.chart .dot:hover { r: 5; }
+.chart .axis { stroke: var(--border); }
+.chart text { fill: var(--muted); font-size: 11px; }
+footer { margin-top: 2rem; }
+footer a { color: var(--accent); }

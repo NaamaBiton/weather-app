@@ -1,0 +1,31 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+*.db
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+override.tf
+override.tf.json
+
+# Secrets & local config - never commit
+.env
+.env.*
+*.pem
+*.key
+kubeconfig*
+*.kubeconfig
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store

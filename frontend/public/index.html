@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>World Weather</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%9B%85%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>World Weather</h1>
+    <p class="muted">Current conditions, refreshed every 15 minutes. <span id="updated"></span></p>
+  </header>
+
+  <main>
+    <p id="status" class="muted">Loading…</p>
+    <section id="cards" class="grid" aria-live="polite"></section>
+
+    <section id="history" hidden>
+      <div class="history-head">
+        <h2 id="history-title"></h2>
+        <div class="ranges" role="group" aria-label="History range">
+          <button type="button" data-hours="24" class="active">24h</button>
+          <button type="button" data-hours="168">7d</button>
+          <button type="button" data-hours="720">30d</button>
+        </div>
+      </div>
+      <div id="chart" class="chart"></div>
+      <p id="history-empty" class="muted" hidden>No history yet for this range.</p>
+    </section>
+  </main>
+
+  <footer class="muted">Weather data by <a href="https://open-meteo.com/" rel="noopener noreferrer">Open-Meteo</a></footer>
+</body>
+</html>

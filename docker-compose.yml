@@ -1,0 +1,76 @@
+# Local development only. Mirrors the production hardening (non-root, read-only FS,
+# no capabilities, separate least-privilege DB roles) so problems show up early.
+# Passwords below are throwaway local values, never used anywhere else.
+name: weather
+
+x-hardening: &hardening
+  read_only: true
+  tmpfs: ["/tmp"]
+  cap_drop: ["ALL"]
+  security_opt: ["no-new-privileges:true"]
+
+x-db-env: &db-env
+  DB_HOST: db
+  DB_NAME: weather
+  DB_SSLMODE: disable # local only; production requires TLS (the default)
+
+services:
+  db:
+    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    environment:
+      POSTGRES_DB: weather
+      POSTGRES_USER: weather_admin
+      POSTGRES_PASSWORD: local-admin-pw
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U weather_admin -d weather"]
+      interval: 3s
+      retries: 20
+
+  migrate:
+    build: ./backend
+    image: weather-backend:local
+    command: ["python", "-m", "weather.migrate"]
+    <<: *hardening
+    environment:
+      <<: *db-env
+      DB_USER: weather_admin
+      DB_PASSWORD: local-admin-pw
+      API_DB_PASSWORD: local-api-pw
+      COLLECTOR_DB_PASSWORD: local-collector-pw
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    image: weather-backend:local
+    <<: *hardening
+    environment:
+      <<: *db-env
+      DB_USER: weather_api
+      DB_PASSWORD: local-api-pw
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  collector:
+    image: weather-backend:local
+    # In Kubernetes this is a CronJob; locally a simple loop every 15 minutes.
+    command: ["sh", "-c", "while true; do python -m weather.collector; sleep 900; done"]
+    <<: *hardening
+    environment:
+      <<: *db-env
+      DB_USER: weather_collector
+      DB_PASSWORD: local-collector-pw
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  frontend:
+    build: ./frontend
+    <<: *hardening
+    ports: ["127.0.0.1:8080:8080"] # localhost only, not your whole network
+    depends_on:
+      # nginx resolves "api" once at startup; restart it with the api so it picks up the
+      # new container IP. (In Kubernetes the Service ClusterIP is stable, so not needed.)
+      api: { condition: service_started, restart: true }
+
+volumes:
+  pgdata:

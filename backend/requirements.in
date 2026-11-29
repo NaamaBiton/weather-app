@@ -1,0 +1,7 @@
+# Libraries the app uses. requirements.txt (exact versions + hashes) is generated from this:
+#   uv pip compile requirements.in --generate-hashes --exclude-newer <date 14 days ago> -o requirements.txt
+fastapi
+uvicorn
+sqlalchemy
+psycopg[binary]
+httpx

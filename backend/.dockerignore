@@ -1,0 +1,4 @@
+*
+!weather/
+!requirements.txt
+**/__pycache__
