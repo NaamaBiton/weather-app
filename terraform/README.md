@@ -7,7 +7,7 @@ Everything the app runs on in AWS is defined here. Nothing is created by hand in
 > - ✅ Applied (2026-11-29): 42 resources; node bootstrapped (k3s v1.34 Ready, Calico healthy, ~1.5 GB of 3.8 GB RAM used)
 > - ✅ CI written: [`ci.yml`](../.github/workflows/ci.yml) scans this code on every push / PR (no AWS access);
 >   [`build-push.yml`](../.github/workflows/build-push.yml) pushes images to ECR only after CI succeeds on `main`
-> - ⏳ Planned next: Kubernetes manifests (network policies, External Secrets) and the CI deploy step
+> - ✅ App deployed on k3s ([`k8s/`](../k8s/)) through the SSM deploy runbook ([`deploy.tf`](infra/deploy.tf)); live at the CloudFront URL
 
 ![Architecture](../docs/architecture.png)
 
@@ -35,6 +35,7 @@ terraform/
     cdn.tf            CloudFront (public HTTPS entry point)
     logging.tf        VPC flow logs
     signing.tf        KMS key for cosign image signatures
+    deploy.tf         SSM deploy document (runbook + manifests) + CI/node permissions
     outputs.tf        URLs, IDs and ready-to-use commands
 scripts/
   bootstrap-k3s.sh  runs on the node's first boot: installs k3s + Calico
@@ -83,7 +84,7 @@ types (prices: eu-north-1, on-demand):
 | OS | ~0.3 GB |
 | k3s (API server, kubelet, containerd, Traefik, CoreDNS) | ~0.7 GB |
 | Calico | ~0.5 GB |
-| External Secrets + the app | ~0.3 GB |
+| The app (api ×2, frontend ×2, collector) | ~0.3 GB |
 | **Total** | **≈ 1.8 GB** |
 
 - **1 GB types:** impossible.
@@ -204,7 +205,8 @@ kubectl get nodes
 | `instance_id`, `ssm_shell`, `ssm_kubectl_tunnel` | Access the node |
 | `ecr_repositories` | Where CI pushes images |
 | `github_ci_role_arn` | Role for the GitHub Actions workflow |
-| `db_endpoint`, `secrets` | For the Kubernetes manifests / External Secrets |
+| `db_endpoint`, `secrets` | Used by the deploy runbook (embedded in the SSM document) |
+| `deploy_command` | Deploy a release manually (the same command CI runs) |
 
 ---
 

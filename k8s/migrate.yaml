@@ -1,0 +1,34 @@
+# Runs on every deploy, before the app: creates/updates tables, seeds the locations and
+# (re)creates the least-privilege DB users. The only workload that gets the DB admin password.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate
+  namespace: weather
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels: { app: migrate }
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false # the app never talks to the Kubernetes API
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: migrate
+          image: 226856157061.dkr.ecr.eu-north-1.amazonaws.com/weather/backend@sha256:BACKEND_DIGEST # set by the deploy runbook: a verified, signed digest
+          command: [python, -m, weather.migrate]
+          envFrom:
+            - configMapRef: { name: weather-config }
+            - secretRef: { name: db-migrate }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 192Mi }

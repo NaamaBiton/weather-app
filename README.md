@@ -172,8 +172,9 @@ uv pip compile backend/requirements.in --generate-hashes --python-version 3.14 \
 **In progress: production on AWS** (region `eu-north-1`)
 - [x] **Terraform:** VPC, EC2 (k3s), RDS PostgreSQL (private, encrypted), ECR, KMS, Secrets Manager,
       CloudFront in front, remote state in S3 (applied: see [terraform/README.md](terraform/README.md))
-- [ ] **Kubernetes (k3s + Calico):** default-deny network policies, collector as a CronJob, migrate as a
-      Job, secrets via External Secrets Operator, Pod Security `restricted`
+- [x] **Kubernetes (k3s + Calico)** ([`k8s/`](k8s/)): default-deny network policies (verified: the api
+      pod can reach only its database), Pod Security `restricted`, collector as a CronJob, migrate as a
+      Job, secrets from Secrets Manager, no Kubernetes API tokens in pods
 - [x] **GitHub Actions:**
       - [`ci.yml`](.github/workflows/ci.yml) (every PR and push, **no AWS access**): secret scan (gitleaks),
         lint + security rules (ruff), dependency CVEs (pip-audit), workflow lint (actionlint), Terraform
@@ -182,7 +183,9 @@ uv pip compile backend/requirements.in --generate-hashes --python-version 3.14 \
         the tested commit, scan again, SBOM, push to ECR via OIDC (no stored keys), tag = git SHA,
         **sign with cosign** using a KMS key (private key never leaves AWS)
       - Dependabot keeps pinned versions fresh (14-day cooldown)
-- [ ] **Deploy step:** one locked-down SSM command (new image tag only), after the Kubernetes manifests
+- [x] **Deploy** ([`scripts/deploy.sh`](scripts/deploy.sh), run through the SSM document `weather-deploy`):
+      CI can only pass a git SHA; the node **verifies the cosign signatures**, then deploys **by digest**,
+      runs the migration and checks the rollout; CI then checks the live site through CloudFront
 - [ ] Monitoring and alerts
 
 **Production roadmap (beyond this assignment)**

@@ -1,0 +1,152 @@
+# The app: api + frontend (2 replicas each), the collector CronJob and the ingress.
+# The @sha256:*_DIGEST placeholders are replaced by the deploy runbook with the image DIGESTS
+# whose cosign signatures it has just verified.
+#
+# Every pod: non-root, read-only root filesystem, no Linux capabilities, no privilege escalation,
+# seccomp, no Kubernetes API token, CPU/memory requests + memory limits.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: weather
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: api }
+  template:
+    metadata:
+      labels: { app: api }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: api
+          image: 226856157061.dkr.ecr.eu-north-1.amazonaws.com/weather/backend@sha256:BACKEND_DIGEST
+          ports: [{ containerPort: 8000 }]
+          envFrom:
+            - configMapRef: { name: weather-config }
+            - secretRef: { name: db-api } # read-only DB user
+          readinessProbe: # receive traffic only when the DB is reachable
+            httpGet: { path: /readyz, port: 8000 }
+            periodSeconds: 10
+          livenessProbe: # restart only if the process itself is stuck
+            httpGet: { path: /healthz, port: 8000 }
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 50m, memory: 96Mi }
+            limits: { memory: 256Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api # nginx proxies /api/ to http://api:8000
+  namespace: weather
+spec:
+  selector: { app: api }
+  ports: [{ port: 8000, targetPort: 8000 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: weather
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: frontend }
+  template:
+    metadata:
+      labels: { app: frontend }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: frontend
+          image: 226856157061.dkr.ecr.eu-north-1.amazonaws.com/weather/frontend@sha256:FRONTEND_DIGEST
+          ports: [{ containerPort: 8080 }]
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8080 }
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts: # nginx needs a writable /tmp (pid + temp files); everything else is read-only
+            - { name: tmp, mountPath: /tmp }
+          resources:
+            requests: { cpu: 25m, memory: 32Mi }
+            limits: { memory: 128Mi }
+      volumes:
+        - name: tmp
+          emptyDir: { medium: Memory, sizeLimit: 16Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: weather
+spec:
+  selector: { app: frontend }
+  ports: [{ port: 80, targetPort: 8080 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: weather
+  namespace: weather
+spec:
+  ingressClassName: traefik
+  rules:
+    - http: # no host rule: CloudFront is the only thing that can reach port 80
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: frontend, port: { number: 80 } }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: collector
+  namespace: weather
+spec:
+  schedule: "*/15 * * * *"
+  concurrencyPolicy: Forbid # never two collectors at once
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3 # failed runs stay visible for troubleshooting
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 600
+      ttlSecondsAfterFinished: 3600
+      template:
+        metadata:
+          labels: { app: collector }
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: collector
+              image: 226856157061.dkr.ecr.eu-north-1.amazonaws.com/weather/backend@sha256:BACKEND_DIGEST
+              command: [python, -m, weather.collector]
+              envFrom:
+                - configMapRef: { name: weather-config }
+                - secretRef: { name: db-collector } # read + insert only
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: [ALL] }
+              resources:
+                requests: { cpu: 50m, memory: 96Mi }
+                limits: { memory: 256Mi }

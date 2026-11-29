@@ -1,4 +1,5 @@
-# Build & push: publishes the images to ECR, tagged with the git commit SHA.
+# Build, push & deploy: publishes the images to ECR (tagged with the git commit SHA), signs them,
+# then deploys that release to the k3s node through the SSM deploy runbook.
 #
 # Starts only when the CI workflow has SUCCEEDED for a push to main, so an image is never
 # published from code that failed the scans or the smoke test. It checks out the exact commit CI
@@ -8,7 +9,7 @@
 # weather-github-ci role accepts only for the main branch of this repo, and that role can only
 # push to our two ECR repositories and sign with one KMS key. No AWS keys are stored in GitHub.
 
-name: Build & push
+name: Build, push & deploy
 
 on:
   workflow_run:
@@ -28,6 +29,7 @@ env:
   AWS_ROLE_ARN: arn:aws:iam::226856157061:role/weather-github-ci
   ECR_REGISTRY: 226856157061.dkr.ecr.eu-north-1.amazonaws.com
   TRIVY: aquasec/trivy:0.76.2
+  APP_URL: https://d2ye05gawk28p1.cloudfront.net
   SHA: ${{ github.event.workflow_run.head_sha }} # the commit CI tested
 
 jobs:
@@ -114,3 +116,49 @@ jobs:
           echo "### Published images" >> "$GITHUB_STEP_SUMMARY"
           publish weather-backend:local backend
           publish weather-frontend:latest frontend
+
+  deploy:
+    name: Deploy to k3s
+    needs: build-push
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # CI can run exactly one SSM document (weather-deploy), on the k3s node only, with one
+      # parameter (the git SHA). The runbook verifies the cosign signatures before deploying.
+      - name: Run the deploy runbook (SSM)
+        run: |
+          cid=$(aws ssm send-command --document-name weather-deploy \
+            --targets Key=tag:Name,Values=weather-k3s --parameters "ImageTag=$SHA" \
+            --comment "deploy $SHA" --query Command.CommandId --output text)
+          echo "SSM command id: $cid"
+          status=Pending
+          for _ in $(seq 1 90); do
+            status=$(aws ssm list-command-invocations --command-id "$cid" \
+              --query 'CommandInvocations[0].Status' --output text)
+            case "$status" in Success|Failed|Cancelled|TimedOut) break ;; esac
+            sleep 10
+          done
+          aws ssm list-command-invocations --command-id "$cid" --details \
+            --query 'CommandInvocations[0].CommandPlugins[0].Output' --output text
+          echo "runbook status: $status"
+          [ "$status" = "Success" ]
+
+      - name: Verify the live site (through CloudFront)
+        run: |
+          for _ in $(seq 1 30); do
+            if curl -fs "$APP_URL/api/weather/current" | jq -e 'length > 0 and all(.current != null)' >/dev/null; then
+              echo "live: $APP_URL" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "live site check failed"; exit 1
