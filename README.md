@@ -76,6 +76,16 @@ docker-compose.yml   runs the whole stack locally
 scripts/
   smoke-test.sh      end-to-end test of the real images (used by CI)
   bootstrap-k3s.sh   installs k3s + Calico on the node's first boot
+k8s/                 Kubernetes manifests, one file per kind:
+  namespace.yaml       namespace with Pod Security "restricted"
+  networkpolicy.yaml   default-deny + the only allowed flows (Calico)
+  configmap.yaml       non-secret config
+  job.yaml             migrate Job (tables, cities, least-privilege DB users)
+  deployment.yaml      api + frontend (2 replicas each)
+  service.yaml         internal Services
+  ingress.yaml         Traefik ingress -> frontend
+  cronjob.yaml         collector, every 15 minutes
+scripts/deploy.sh    deploy runbook (verify signatures -> secrets -> migrate -> app)
 terraform/           AWS infrastructure (see terraform/README.md)
 .github/             CI workflow + Dependabot
 ```

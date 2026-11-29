@@ -1,0 +1,39 @@
+# The collector: fetches the weather every 15 minutes and stores it (read + insert DB user).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: collector
+  namespace: weather
+spec:
+  schedule: "*/15 * * * *"
+  concurrencyPolicy: Forbid # never two collectors at once
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3 # failed runs stay visible for troubleshooting
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 600
+      ttlSecondsAfterFinished: 3600
+      template:
+        metadata:
+          labels: { app: collector }
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: collector
+              image: 226856157061.dkr.ecr.eu-north-1.amazonaws.com/weather/backend@sha256:BACKEND_DIGEST
+              command: [python, -m, weather.collector]
+              envFrom:
+                - configMapRef: { name: weather-config }
+                - secretRef: { name: db-collector } # read + insert only
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: [ALL] }
+              resources:
+                requests: { cpu: 50m, memory: 96Mi }
+                limits: { memory: 256Mi }

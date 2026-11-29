@@ -1,0 +1,10 @@
+# Namespace for the app. Pod Security "restricted" is enforced on every pod in it:
+# non-root, no privilege escalation, no Linux capabilities, seccomp.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: weather
+  labels:
+    # Pod Security "restricted": non-root, no privilege escalation, no capabilities, seccomp
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest

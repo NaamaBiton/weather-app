@@ -1,0 +1,16 @@
+# Routes all traffic from Traefik (port 80, reachable only from CloudFront) to the frontend.
+# The frontend's nginx forwards /api/ to the api Service.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: weather
+  namespace: weather
+spec:
+  ingressClassName: traefik
+  rules:
+    - http: # no host rule: CloudFront is the only thing that can reach port 80
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: frontend, port: { number: 80 } }

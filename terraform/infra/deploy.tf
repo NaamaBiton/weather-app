@@ -2,6 +2,16 @@
 # Kubernetes manifests (k8s/*.yaml) embedded. Changing manifests or the runbook needs a reviewed
 # terraform apply; CI may only RUN this document, with one parameter: the image tag.
 
+locals {
+  # Deploy stages: 1. namespace + network policies + config  ->  (runbook creates the Secrets)
+  #                2. migrate Job (must finish first)          ->  3. the app
+  k8s_stages = {
+    base    = ["namespace.yaml", "networkpolicy.yaml", "configmap.yaml"]
+    migrate = ["job.yaml"]
+    app     = ["deployment.yaml", "service.yaml", "ingress.yaml", "cronjob.yaml"]
+  }
+}
+
 resource "aws_ssm_document" "deploy" {
   name            = "${var.name}-deploy"
   document_type   = "Command"
@@ -31,9 +41,10 @@ resource "aws_ssm_document" "deploy" {
           secret_admin     = aws_db_instance.main.master_user_secret[0].secret_arn
           secret_api       = aws_secretsmanager_secret.app_db["api"].arn
           secret_collector = aws_secretsmanager_secret.app_db["collector"].arn
-          base_b64         = filebase64("${path.module}/../../k8s/base.yaml")
-          migrate_b64      = filebase64("${path.module}/../../k8s/migrate.yaml")
-          app_b64          = filebase64("${path.module}/../../k8s/app.yaml")
+          # The manifests are bundled in the order the runbook applies them (k8s/, one file per kind):
+          base_b64    = base64encode(join("\n---\n", [for f in local.k8s_stages.base : file("${path.module}/../../k8s/${f}")]))
+          migrate_b64 = base64encode(join("\n---\n", [for f in local.k8s_stages.migrate : file("${path.module}/../../k8s/${f}")]))
+          app_b64     = base64encode(join("\n---\n", [for f in local.k8s_stages.app : file("${path.module}/../../k8s/${f}")]))
         }))
       }
     }]

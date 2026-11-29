@@ -1,0 +1,11 @@
+# Non-secret app configuration. Secrets (DB passwords) are NOT here: the deploy runbook
+# creates them from AWS Secrets Manager at deploy time.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: weather-config
+  namespace: weather
+data:
+  DB_HOST: DB_HOST_PLACEHOLDER
+  DB_NAME: weather
+  DB_SSLMODE: require # TLS to RDS (RDS also rejects non-TLS: rds.force_ssl=1)

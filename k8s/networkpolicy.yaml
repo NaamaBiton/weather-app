@@ -1,18 +1,7 @@
-# Namespace, network policies and config. Applied first on every deploy.
-#
 # Network policies (enforced by Calico): everything is denied unless listed here.
 #   traefik (ingress) -> frontend:8080 -> api:8000 -> RDS:5432
 #   collector -> RDS:5432 + internet:443 (Open-Meteo)        migrate -> RDS:5432
 #   all pods -> CoreDNS:53. Nothing else, in or out. IMDS (node credentials) is never reachable.
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: weather
-  labels:
-    # Pod Security "restricted": non-root, no privilege escalation, no capabilities, seccomp
-    pod-security.kubernetes.io/enforce: restricted
-    pod-security.kubernetes.io/enforce-version: latest
----
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -109,13 +98,3 @@ spec:
             cidr: 0.0.0.0/0
             except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16]
       ports: [{ protocol: TCP, port: 443 }]
----
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: weather-config
-  namespace: weather
-data:
-  DB_HOST: DB_HOST_PLACEHOLDER
-  DB_NAME: weather
-  DB_SSLMODE: require # TLS to RDS (RDS also rejects non-TLS: rds.force_ssl=1)
