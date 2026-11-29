@@ -16,6 +16,18 @@ variable "github_repo" {
   default     = "NaamaBiton/weather-app"
 }
 
+variable "github_owner_id" {
+  description = "Immutable numeric ID of the GitHub owner (gh api repos/OWNER/REPO -q .owner.id)"
+  type        = string
+  default     = "124172473"
+}
+
+variable "github_repo_id" {
+  description = "Immutable numeric ID of the GitHub repo (gh api repos/OWNER/REPO -q .id)"
+  type        = string
+  default     = "1476504147"
+}
+
 variable "instance_type" {
   description = "EC2 type for the k3s node. 2 vCPU / 4 GB: k3s + Calico + app use ~1.8 GB, leaving room for monitoring (see docs/costs.md)"
   type        = string

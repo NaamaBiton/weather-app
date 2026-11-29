@@ -7,6 +7,7 @@ Exits with code 1 on failure so Kubernetes retries and the failure is visible.
 
 import logging
 import sys
+import time
 from datetime import UTC, datetime
 
 import httpx
@@ -23,13 +24,27 @@ log = logging.getLogger("collector")
 
 
 def fetch(locations, **params):
-    """One request for all locations; returns one result per location."""
-    r = httpx.get(URL, timeout=10, params={
+    """One request for all locations; returns one result per location.
+
+    Open-Meteo is an external service: timeouts and 5xx errors are retried with backoff
+    (5s, 10s). 4xx errors mean our request is wrong, so they fail immediately.
+    """
+    query = {
         "latitude": ",".join(str(loc.latitude) for loc in locations),
         "longitude": ",".join(str(loc.longitude) for loc in locations),
         "timezone": "GMT", **params,
-    })
-    r.raise_for_status()
+    }
+    for attempt in range(3):
+        try:
+            r = httpx.get(URL, timeout=30, params=query)
+            r.raise_for_status()
+            break
+        except (httpx.TransportError, httpx.HTTPStatusError) as e:
+            client_error = isinstance(e, httpx.HTTPStatusError) and e.response.status_code < 500
+            if client_error or attempt == 2:
+                raise
+            log.warning("Open-Meteo request failed (%s), retrying", type(e).__name__)
+            time.sleep(5 * 2**attempt)
     data = r.json()
     return data if isinstance(data, list) else [data]
 
