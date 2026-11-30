@@ -22,7 +22,7 @@ resource "aws_db_instance" "main" {
   engine_version = "17"
   instance_class = var.db_instance_class
 
-  allocated_storage = 20
+  allocated_storage = 30
   storage_type      = "gp3"
   storage_encrypted = true
   kms_key_id        = aws_kms_key.main.arn
