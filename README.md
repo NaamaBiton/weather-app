@@ -204,7 +204,7 @@ flowchart LR
 |---|---|---|
 | [`ci.yml`](.github/workflows/ci.yml) | every PR and push | **No AWS access.** Secret scan of the full git history (gitleaks), lint + security rules (ruff), dependency CVEs (pip-audit), workflow lint (actionlint), Terraform fmt/validate, IaC scan (Trivy config), image CVE scan (Trivy image), and an **end-to-end smoke test** of the real images that also checks the security controls (422 on bad input, 404 on internal paths, 403 on POST, CSP present). |
 | [`build-push.yml`](.github/workflows/build-push.yml) | only after CI **succeeds** on `main` | Rebuilds the tested commit, scans again, creates an **SBOM** (CycloneDX), pushes to ECR via OIDC (immutable tag = git SHA), **signs with cosign + KMS**, then runs the deploy document and checks the live site. |
-| [`cost.yml`](.github/workflows/cost.yml) | changes to `terraform/` | On a PR: comments with the monthly cost before vs. after. After merge to `main`: recalculates the cost and updates the generated block in [`docs/costs.md`](docs/costs.md). Infracost, no AWS access. |
+| [`cost.yml`](.github/workflows/cost.yml) | changes to `.tf` files | On a PR: comments with the monthly cost before vs. after. After merge to `main`: recalculates the cost and updates the generated block in [`docs/costs.md`](docs/costs.md). Infracost, no AWS access. |
 | Dependabot | weekly | Updates pinned versions (pip, Docker, Actions, Terraform) with a 14-day cooldown. |
 
 **The deploy** ([`scripts/deploy.sh`](scripts/deploy.sh), packaged with the manifests into the SSM
