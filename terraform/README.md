@@ -3,7 +3,7 @@
 Everything the app runs on in AWS is defined here. Nothing is created by hand in the console.
 
 > **Status**
-> - ✅ Terraform code written, `terraform validate` passes, `trivy config` scan clean (run manually)
+> - ✅ Terraform code written, `terraform validate` passes, `trivy config` scan clean (in CI)
 > - ✅ Applied (2026-11-29): 42 resources; node bootstrapped (k3s v1.34 Ready, Calico healthy, ~1.5 GB of 3.8 GB RAM used)
 > - ✅ CI written: [`ci.yml`](../.github/workflows/ci.yml) scans this code on every push / PR (no AWS access);
 >   [`build-push.yml`](../.github/workflows/build-push.yml) pushes images to ECR only after CI succeeds on `main`
@@ -11,7 +11,7 @@ Everything the app runs on in AWS is defined here. Nothing is created by hand in
 
 ![Architecture](../docs/architecture.png)
 
-*The diagram shows the **target** architecture, including the parts still planned above.
+*The diagram shows what is deployed today. The production-grade target is under [Production differences](#production-differences).
 Editable version: [`docs/architecture.excalidraw`](../docs/architecture.excalidraw) (open it at
 [excalidraw.com](https://excalidraw.com)).*
 
@@ -120,7 +120,7 @@ edit. Full cost breakdown: [docs/costs.md](../docs/costs.md).
 |---|---|
 | **No SSH, no open admin ports** | The node's only inbound rule is port 80 from **CloudFront's IP list** (an AWS-managed prefix list). Shell access and `kubectl` go through **AWS SSM Session Manager**: no keys to leak, every session logged by IAM/CloudTrail. |
 | **Kubernetes API not exposed** | Port 6443 is closed. `kubectl` reaches it through an SSM port-forwarding tunnel. |
-| **Egress limited** | The node can only open HTTPS (443) to the internet and 5432 to the database. Inside the cluster, Calico will restrict egress per pod so only the collector can reach the internet (network policies: planned, Kubernetes step). |
+| **Egress limited** | The node can only open HTTPS (443) to the internet and 5432 to the database. Inside the cluster, Calico network policies (default deny) restrict egress per pod: only the collector can reach the internet, and no pod can reach the node's credentials (169.254.169.254). Tested from inside the api pod. |
 | **Database unreachable from the internet** | Private subnets with no internet route; security group allows 5432 **only from the node's security group**; `rds.force_ssl=1`. |
 | **No secrets in Terraform state** | RDS generates and stores its own admin password (`manage_master_user_password`). App passwords are **ephemeral** values written with **write-only** attributes (Terraform ≥ 1.11), so they go straight to Secrets Manager and never into state. |
 | **IMDSv2 required, hop limit 1** | Blocks SSRF-style credential theft, and pods can't reach the node's AWS credentials. |

@@ -54,7 +54,8 @@ services:
   collector:
     image: weather-backend:local
     # In Kubernetes this is a CronJob; locally a simple loop every 15 minutes.
-    command: ["sh", "-c", "while true; do python -m weather.collector; sleep 900; done"]
+    # A failed run (e.g. Open-Meteo timing out) is retried after 15s, like the CronJob's retries.
+    command: ["sh", "-c", "while true; do python -m weather.collector || { sleep 15; continue; }; sleep 900; done"]
     <<: *hardening
     environment:
       <<: *db-env

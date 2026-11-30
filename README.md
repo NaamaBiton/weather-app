@@ -181,9 +181,9 @@ uv pip compile backend/requirements.in --generate-hashes --python-version 3.14 \
 - [x] App: frontend, API, collector, migration
 - [x] Local stack with production-like hardening (docker-compose)
 
-**In progress: production on AWS** (region `eu-north-1`)
+**Production on AWS** (region `eu-north-1`)
 - [x] **Terraform:** VPC, EC2 (k3s), RDS PostgreSQL (private, encrypted), ECR, KMS, Secrets Manager,
-      CloudFront in front, remote state in S3 (applied: see [terraform/README.md](terraform/README.md))
+      CloudFront + AWS WAF in front, remote state in S3 (applied: see [terraform/README.md](terraform/README.md))
 - [x] **Kubernetes (k3s + Calico)** ([`k8s/`](k8s/)): default-deny network policies (verified: the api
       pod can reach only its database), Pod Security `restricted`, collector as a CronJob, migrate as a
       Job, secrets from Secrets Manager, no Kubernetes API tokens in pods
@@ -194,6 +194,8 @@ uv pip compile backend/requirements.in --generate-hashes --python-version 3.14 \
       - [`build-push.yml`](.github/workflows/build-push.yml) (only after CI **succeeds** on `main`): rebuild
         the tested commit, scan again, SBOM, push to ECR via OIDC (no stored keys), tag = git SHA,
         **sign with cosign** using a KMS key (private key never leaves AWS)
+      - [`cost.yml`](.github/workflows/cost.yml): every PR that changes `terraform/` gets a comment with the
+        monthly cost before vs. after (Infracost, no AWS access)
       - Dependabot keeps pinned versions fresh (14-day cooldown)
 - [x] **Deploy** ([`scripts/deploy.sh`](scripts/deploy.sh), run through the SSM document `weather-deploy`):
       CI can only pass a git SHA; the node **verifies the cosign signatures**, then deploys **by digest**,
