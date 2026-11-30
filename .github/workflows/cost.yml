@@ -20,10 +20,10 @@ name: Cost
 
 on:
   pull_request:
-    paths: ["terraform/**"]
+    paths: ["terraform/**/*.tf"]
   push:
     branches: [main]
-    paths: ["terraform/**"]
+    paths: ["terraform/**/*.tf"]
   workflow_dispatch: # recalculate docs/costs.md on demand
 
 permissions:
