@@ -56,10 +56,10 @@ become modules.
 | **Compute** | 1 EC2 `c7i-flex.large` (2 vCPU, 4 GB), Amazon Linux 2023, encrypted disk, IMDSv2 only, Elastic IP. On first boot it installs **k3s v1.34** + **Calico v3.33** |
 | **Database** | RDS PostgreSQL 17 `db.t4g.micro`: private, encrypted, TLS forced, admin password managed by RDS |
 | **Secrets** | Secrets Manager: passwords for the `weather_api` and `weather_collector` DB users |
-| **Registry** | 2 ECR repos (`weather/backend`, `weather/frontend`): immutable tags, scan on push, keep last 20 images |
+| **Registry** | 2 ECR repos (`weather/backend`, `weather/frontend`): immutable tags, scan on push, keep the last 40 artifacts (~20 signed releases: each image has a signature) |
 | **Edge** | CloudFront: HTTPS with the default `*.cloudfront.net` certificate, security headers, GET/HEAD only, caching off |
 | **WAF** | AWS WAF on CloudFront: per-IP rate limit (429), IP reputation list, Common rule set (XSS, path traversal, bad bots), known bad inputs (Log4Shell), SQL injection. Tested in count mode against the real app (no false positives) before blocking |
-| **CI access** | GitHub OIDC provider + a role only the `main` branch of `NaamaBiton/weather-app` can assume, which can only push images |
+| **CI access** | GitHub OIDC provider + a role only the `main` branch of `NaamaBiton/weather-app` can assume (matched by immutable owner/repo IDs). It can only push images, sign them with the cosign key, and run the one deploy document |
 | **Encryption** | 1 customer-managed KMS key (yearly rotation) for RDS, Secrets Manager, EBS, ECR, logs |
 | **Image signing** | 1 asymmetric KMS key (ECDSA P-256) for cosign; CI may only `kms:Sign` with it, the private key can't be exported |
 | **Logging** | VPC flow logs → CloudWatch Logs (30 days, encrypted) |
@@ -124,7 +124,7 @@ edit. Full cost breakdown: [docs/costs.md](../docs/costs.md).
 | **Database unreachable from the internet** | Private subnets with no internet route; security group allows 5432 **only from the node's security group**; `rds.force_ssl=1`. |
 | **No secrets in Terraform state** | RDS generates and stores its own admin password (`manage_master_user_password`). App passwords are **ephemeral** values written with **write-only** attributes (Terraform ≥ 1.11), so they go straight to Secrets Manager and never into state. |
 | **IMDSv2 required, hop limit 1** | Blocks SSRF-style credential theft, and pods can't reach the node's AWS credentials. |
-| **Least-privilege IAM** | Node role: SSM + pull **our** 2 image repos + read **our** 3 secrets + decrypt with **our** key. CI role: push to our 2 repos only, `main` branch only, 1-hour sessions. |
+| **Least-privilege IAM** | Node role: SSM + pull **our** 2 image repos + read **our** 3 secrets + decrypt with **our** key. CI role: push to our 2 repos, sign with the cosign key, run only the `weather-deploy` SSM document on the k3s node; `main` branch only, 1-hour sessions. |
 | **Private registry pulls without passwords** | The kubelet uses the official ECR credential provider with the node's IAM role. The binary is pinned by SHA-256 in the bootstrap script. |
 | **Encryption everywhere** | One customer-managed KMS key, rotated yearly. Terraform state is encrypted, versioned, TLS-only and private. |
 | **k3s hardening** | Secrets encrypted at rest in the datastore, API audit log (metadata level, so no secret values in logs), `protect-kernel-defaults` (CIS), kubeconfig readable by root only. |
@@ -214,7 +214,7 @@ kubectl get nodes
 ---
 
 ## Costs
-About **$3 per day / $89 per month** when running 24/7, mostly the EC2 node. Stop the node and
+About **$3.25 per day / $99 per month** when running 24/7, mostly the EC2 node. Stop the node and
 the database when not in use. Full breakdown and the reasoning behind each cost decision (no NAT,
 no ALB, single node): **[docs/costs.md](../docs/costs.md)**.
 

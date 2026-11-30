@@ -1,40 +1,50 @@
-# Cost diff: on every pull request that changes the infrastructure, comment with how the monthly
-# AWS cost changes (Infracost). One comment per PR, updated on each push.
+# Cost tracking with Infracost. Two jobs:
+#   pr-diff        on a pull request that changes terraform/: comment with the monthly cost
+#                  before vs. after (one comment per PR, updated on each push).
+#   update-costs   after a change to terraform/ is merged to main: recalculate the cost of the code
+#                  on main and update the generated block in docs/costs.md (committed only if it changed).
 #
 # Security:
 #   - NO AWS access: Infracost parses the Terraform code itself (no plan, no state, no OIDC).
 #     Only resource types and attributes (e.g. "c7i-flex.large", "20 GB gp3") go to Infracost's
 #     pricing API - never variable values, secrets or credentials.
-#   - `pull_request`, not `pull_request_target`: the PR's code never runs with write access.
-#   - The token can write PR comments and read code - nothing else.
-#   - Infracost runs as a container pinned by digest (same supply-chain rule as ci.yml).
+#   - `pull_request`, not `pull_request_target`: a PR's code never runs with write access.
+#   - Least privilege per job: pr-diff can write PR comments; update-costs can push, and it only
+#     ever commits docs/costs.md. Its pushes use GITHUB_TOKEN, which doesn't trigger other workflows.
+#   - Infracost runs as a non-root container pinned by digest (same supply-chain rule as ci.yml).
 #
 # Limits: fixed costs only. Usage-based costs (data transfer, requests, logs) show as 0, and
-# Free Tier / credits are ignored - see docs/costs.md for the full estimate.
+# Free Tier / credits are ignored - the rest of docs/costs.md is the full estimate.
 
-name: Cost diff
+name: Cost
 
 on:
   pull_request:
-    paths:
-      - "terraform/**"
+    paths: ["terraform/**"]
+  push:
+    branches: [main]
+    paths: ["terraform/**"]
+  workflow_dispatch: # recalculate docs/costs.md on demand
 
 permissions:
   contents: read
-  pull-requests: write # post / update the cost comment
 
 concurrency:
-  group: cost-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: cost-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   INFRACOST: infracost/infracost:ci-0.10.49@sha256:78ce091ec7324caa46b8fbc15d7053ea27f4e383c3258779a4746fd5411ed6a1
 
 jobs:
-  cost:
-    name: Cost diff
+  pr-diff:
+    name: Cost diff (PR comment)
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write # post / update the cost comment
     steps:
       # 1. Cost of the base branch (what runs today). Same folder for both checkouts, so
       #    Infracost sees it as the same project and can diff it. The container runs as the runner's
@@ -67,7 +77,61 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e INFRACOST_API_KEY -e GITHUB_TOKEN -v "$PWD":/work -w /work \
-            --entrypoint sh "$INFRACOST" -c 'infracost diff --path repo/terraform/infra --compare-to base.json \
+            --entrypoint sh "$INFRACOST" -c \
+            'infracost diff --path repo/terraform/infra --compare-to base.json \
                      --format json --out-file diff.json &&
                    infracost comment github --path diff.json --repo "$0" --pull-request "$1" \
                      --github-token "$GITHUB_TOKEN" --behavior update' "$REPO" "$PR"
+
+  update-costs:
+    name: Update docs/costs.md
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # commit docs/costs.md
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true # needed to push the updated costs.md
+
+      - name: Cost of main
+        env:
+          INFRACOST_API_KEY: ${{ secrets.INFRACOST_API_KEY }}
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e INFRACOST_API_KEY -v "$PWD":/work -w /work "$INFRACOST" \
+            breakdown --path terraform/infra --format table --no-color --out-file .infracost-table.txt
+          mv .infracost-table.txt /tmp/costs.txt
+          test -s /tmp/costs.txt
+
+      # Replace only the block between the markers. No date in it, so an unchanged cost
+      # produces no commit (git history shows when it changed).
+      - name: Update the generated block in docs/costs.md
+        run: |
+          python3 - <<'PY'
+          import re, pathlib
+          doc = pathlib.Path("docs/costs.md")
+          table = pathlib.Path("/tmp/costs.txt").read_text().rstrip()
+          block = ("<!-- infracost:start -->\n"
+                   "*Generated by `.github/workflows/cost.yml` from the Terraform code on `main`. "
+                   "Do not edit by hand.*\n\n```text\n" + table + "\n```\n"
+                   "<!-- infracost:end -->")
+          text = doc.read_text()
+          new, n = re.subn(r"<!-- infracost:start -->.*?<!-- infracost:end -->", lambda _: block, text, flags=re.S)
+          if n != 1:
+              raise SystemExit("docs/costs.md: expected exactly one infracost:start/end block")
+          doc.write_text(new)
+          PY
+
+      - name: Commit if the cost changed
+        run: |
+          if git diff --quiet -- docs/costs.md; then
+            echo "Cost unchanged - nothing to commit."
+            exit 0
+          fi
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/costs.md
+          git commit -m "docs: update cost estimate (Infracost)"
+          git pull --rebase --quiet origin main
+          git push origin HEAD:main

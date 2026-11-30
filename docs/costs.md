@@ -7,10 +7,10 @@ AWS Price List files on 2026-11-29. A month = 730 hours.
 > eligible" EC2 types are the only ones allowed, but they still **consume the credits at the normal
 > price**. Nothing below is actually free except where marked.
 
-> **Cost changes are checked automatically:** every pull request that touches `terraform/` gets a
-> comment with the monthly cost before vs. after ([Infracost](https://www.infracost.io),
-> `.github/workflows/cost.yml`). It counts fixed resource costs only, so this page stays the full
-> estimate (usage, data transfer, credits).
+> **Cost changes are checked automatically** ([Infracost](https://www.infracost.io),
+> `.github/workflows/cost.yml`): every pull request that touches `terraform/` gets a comment with the
+> monthly cost before vs. after, and after the merge the [automatic estimate](#automatic-estimate-from-the-code)
+> below is updated. It counts fixed resource costs only, so the table below stays the full estimate.
 
 ---
 
@@ -60,6 +60,18 @@ IP), so CloudFront keeps working after a restart.
 
 ---
 
+## Automatic estimate from the code
+
+Recalculated by Infracost every time a change to `terraform/` is merged to `main`. It covers
+**fixed costs only** (no data transfer, requests or logs, no credits), so it's lower than the
+full estimate above.
+
+<!-- infracost:start -->
+*Not generated yet: runs on the next merge to `main` that changes `terraform/` (or run the "Cost" workflow manually).*
+<!-- infracost:end -->
+
+---
+
 ## Deliberate cost decisions
 
 | Decision | Saves / month | Trade-off accepted | What production would use |
@@ -71,8 +83,8 @@ IP), so CloudFront keeps working after a restart.
 | **1-day backups** | (Free-plan limit) | Can only restore to within the last day. | 7–35 days + cross-region snapshot copy |
 | **One KMS key** for everything | ~$3–4 | Coarser separation between data types. | Separate keys per data class / team |
 | **RDS instead of Postgres in the cluster** | costs ~$14 *more* | Worth paying for: managed backups, patching, encryption and an easy path to Multi-AZ. Postgres on the single node would lose data with the node. | RDS / Aurora |
-| **c7i-flex.large** (4 GB) instead of m7i-flex.large (8 GB) | ~$8 | Right-sized from estimated memory: k3s ~0.7 GB + Calico ~0.5 GB + OS ~0.3 GB + app/External Secrets ~0.3 GB ≈ 1.8 GB, leaving room for monitoring. t3.small (2 GB, $15.77) would save ~$50 more but run at ~90% memory, risking pods being killed (OOM) during a demo. | Right-sized node groups with autoscaling |
-| **No Argo CD** (push deploy via one restricted SSM command) | ~0.5 GB RAM | No drift detection; CI can trigger exactly one predefined command on the node (roll out a new image tag), nothing else. | Pull-based GitOps (Argo CD / Flux), so CI never touches the cluster |
+| **c7i-flex.large** (4 GB) instead of m7i-flex.large (8 GB) | ~$8 | Right-sized from estimated memory: k3s ~0.7 GB + Calico ~0.5 GB + OS ~0.3 GB + app ~0.3 GB ≈ 1.8 GB, leaving room for monitoring. t3.small (2 GB, $15.77) would save ~$50 more but run at ~90% memory, risking pods being killed (OOM) during a demo. | Right-sized node groups with autoscaling |
+| **No Argo CD** (push deploy via one restricted SSM command) | ~0.5 GB RAM | No drift detection; CI can trigger exactly one predefined SSM document on the node (deploy a signed release by git SHA), nothing else. | Pull-based GitOps (Argo CD / Flux), so CI never touches the cluster |
 
 ### The production version, roughly
 | Added for production | Approx. extra / month |
