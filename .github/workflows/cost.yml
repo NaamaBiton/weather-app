@@ -37,7 +37,8 @@ jobs:
     timeout-minutes: 10
     steps:
       # 1. Cost of the base branch (what runs today). Same folder for both checkouts, so
-      #    Infracost sees it as the same project and can diff it.
+      #    Infracost sees it as the same project and can diff it. The container runs as the runner's
+      #    user, so the cache it leaves (.infracost/) can be cleaned by the second checkout.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.base.sha }}
@@ -48,7 +49,7 @@ jobs:
         env:
           INFRACOST_API_KEY: ${{ secrets.INFRACOST_API_KEY }}
         run: |
-          docker run --rm -e INFRACOST_API_KEY -v "$PWD":/work -w /work "$INFRACOST" \
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e INFRACOST_API_KEY -v "$PWD":/work -w /work "$INFRACOST" \
             breakdown --path repo/terraform/infra --format json --out-file base.json
 
       # 2. Cost of the PR, diffed against the base, posted as a PR comment
@@ -65,7 +66,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
         run: |
-          docker run --rm -e INFRACOST_API_KEY -e GITHUB_TOKEN -v "$PWD":/work -w /work \
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e INFRACOST_API_KEY -e GITHUB_TOKEN -v "$PWD":/work -w /work \
             --entrypoint sh "$INFRACOST" -c 'infracost diff --path repo/terraform/infra --compare-to base.json \
                      --format json --out-file diff.json &&
                    infracost comment github --path diff.json --repo "$0" --pull-request "$1" \
