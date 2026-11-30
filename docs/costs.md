@@ -7,6 +7,11 @@ AWS Price List files on 2026-11-29. A month = 730 hours.
 > eligible" EC2 types are the only ones allowed, but they still **consume the credits at the normal
 > price**. Nothing below is actually free except where marked.
 
+> **Cost changes are checked automatically:** every pull request that touches `terraform/` gets a
+> comment with the monthly cost before vs. after ([Infracost](https://www.infracost.io),
+> `.github/workflows/cost.yml`). It counts fixed resource costs only, so this page stays the full
+> estimate (usage, data transfer, credits).
+
 ---
 
 ## What this project costs

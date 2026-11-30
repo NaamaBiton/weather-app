@@ -1,0 +1,72 @@
+# Cost diff: on every pull request that changes the infrastructure, comment with how the monthly
+# AWS cost changes (Infracost). One comment per PR, updated on each push.
+#
+# Security:
+#   - NO AWS access: Infracost parses the Terraform code itself (no plan, no state, no OIDC).
+#     Only resource types and attributes (e.g. "c7i-flex.large", "20 GB gp3") go to Infracost's
+#     pricing API - never variable values, secrets or credentials.
+#   - `pull_request`, not `pull_request_target`: the PR's code never runs with write access.
+#   - The token can write PR comments and read code - nothing else.
+#   - Infracost runs as a container pinned by digest (same supply-chain rule as ci.yml).
+#
+# Limits: fixed costs only. Usage-based costs (data transfer, requests, logs) show as 0, and
+# Free Tier / credits are ignored - see docs/costs.md for the full estimate.
+
+name: Cost diff
+
+on:
+  pull_request:
+    paths:
+      - "terraform/**"
+
+permissions:
+  contents: read
+  pull-requests: write # post / update the cost comment
+
+concurrency:
+  group: cost-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  INFRACOST: infracost/infracost:ci-0.10.49@sha256:78ce091ec7324caa46b8fbc15d7053ea27f4e383c3258779a4746fd5411ed6a1
+
+jobs:
+  cost:
+    name: Cost diff
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # 1. Cost of the base branch (what runs today). Same folder for both checkouts, so
+      #    Infracost sees it as the same project and can diff it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: repo
+          persist-credentials: false
+
+      - name: Cost of base branch
+        env:
+          INFRACOST_API_KEY: ${{ secrets.INFRACOST_API_KEY }}
+        run: |
+          docker run --rm -e INFRACOST_API_KEY -v "$PWD":/work -w /work "$INFRACOST" \
+            infracost breakdown --path repo/terraform/infra --format json --out-file base.json
+
+      # 2. Cost of the PR, diffed against the base, posted as a PR comment
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: repo
+          persist-credentials: false
+
+      - name: Cost diff + PR comment
+        env:
+          INFRACOST_API_KEY: ${{ secrets.INFRACOST_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          docker run --rm -e INFRACOST_API_KEY -e GITHUB_TOKEN -v "$PWD":/work -w /work "$INFRACOST" \
+            sh -c 'infracost diff --path repo/terraform/infra --compare-to base.json \
+                     --format json --out-file diff.json &&
+                   infracost comment github --path diff.json --repo "$0" --pull-request "$1" \
+                     --github-token "$GITHUB_TOKEN" --behavior update' "$REPO" "$PR"

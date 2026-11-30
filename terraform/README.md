@@ -227,6 +227,11 @@ images. The state bucket in `bootstrap/` is protected (`prevent_destroy`) and mu
 removed separately.
 
 ## Production differences
+
+![Production-grade target](../docs/architecture-production.png)
+
+*Everything in red is what a production deployment adds (also in `docs/architecture.excalidraw`, right side).*
+
 Set `protect_data = true` (deletion protection, final snapshot, 7-day secret recovery) and see the
 "production version" table in [docs/costs.md](../docs/costs.md): EKS across 3 AZs, ALB + WAF,
 private nodes with NAT or VPC endpoints, RDS Multi-AZ with longer backups, separate AWS accounts per
